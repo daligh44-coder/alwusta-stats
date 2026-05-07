@@ -1,0 +1,180 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>نظام إحصاء الدور الثاني - محافظة الوسطى</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <style>
+        body { font-family: 'Arial', sans-serif; background-color: #f4f7f6; padding: 20px; color: #333; }
+        .container { max-width: 950px; background: white; padding: 30px; border-radius: 15px; margin: auto; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h2 { text-align: center; color: #1a4a7c; border-bottom: 2px solid #1a4a7c; padding-bottom: 10px; }
+        .report-header { display: none; text-align: center; margin-bottom: 20px; }
+        .report-header img { width: 150px; height: auto; }
+        .header-info { display: flex; gap: 15px; background: #eef2f7; padding: 15px; border-radius: 10px; margin-bottom: 20px; }
+        .header-info div { flex: 1; }
+        .input-row { display: flex; gap: 10px; background: #fff3cd; padding: 15px; border-radius: 10px; margin-bottom: 20px; align-items: flex-end; flex-wrap: wrap; }
+        .input-row div { flex: 1; min-width: 120px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px; }
+        select, input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; background: white; }
+        table, th, td { border: 1px solid #aaa; text-align: center; padding: 10px; }
+        th { background-color: #1a4a7c; color: white; }
+        .add-btn { background-color: #28a745; color: white; border: none; padding: 11px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .submit-btn { background-color: #1a4a7c; color: white; border: none; padding: 15px; width: 100%; border-radius: 8px; cursor: pointer; font-size: 18px; margin-top: 25px; }
+        .delete-btn { background-color: #dc3545; color: white; border: none; padding: 5px 8px; border-radius: 3px; cursor: pointer; }
+        @media print { .no-print { display: none !important; } .report-header { display: block; } th { background-color: #eee !important; color: black !important; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="report-header">
+        <img src="https://upload.wikimedia.org/wikipedia/ar/b/bd/Oman_MoE_logo.png" alt="شعار وزارة التربية">
+        <h3>سلطنة عمان - وزارة التربية والتعليم</h3>
+        <h4>المديرية العامة للتربية والتعليم بمحافظة الوسطى</h4>
+        <h4 style="text-decoration: underline;">كشف إحصاء طلبة الدور الثاني للفصلين الأول والثاني</h4>
+    </div>
+
+    <div class="no-print">
+        <h2>نظام حصر طلبة الدور الثاني - محافظة الوسطى</h2>
+        <div class="header-info">
+            <div>
+                <label>الولاية</label>
+                <select id="region" onchange="updateSchools()">
+                    <option value="">-- اختر الولاية --</option>
+                    <option>هيماء</option><option>محوت</option><option>الدقم</option><option>الجازر</option>
+                </select>
+            </div>
+            <div>
+                <label>اسم المدرسة</label>
+                <select id="school_name"><option value="">-- اختر الولاية أولاً --</option></select>
+            </div>
+        </div>
+
+        <div class="input-row">
+            <div>
+                <label>الصف</label>
+                <select id="grade" onchange="updateSubjects()">
+                    <script>for(let i=5; i<=11; i++) document.write(`<option value="${i}">الصف ${i}</option>`);</script>
+                </select>
+            </div>
+            <div>
+                <label>المادة</label>
+                <select id="subject">
+                    </select>
+            </div>
+            <div>
+                <label>عدد (ف1)</label>
+                <input type="number" id="count1" min="0" value="0">
+            </div>
+            <div>
+                <label>عدد (ف2)</label>
+                <input type="number" id="count2" min="0" value="0">
+            </div>
+            <button class="add-btn" onclick="addRow()">+ إضافة للجدول</button>
+        </div>
+    </div>
+
+    <div id="printArea">
+        <p id="infoDisplay" style="text-align: right; font-weight: bold;"></p>
+        <table id="resultTable">
+            <thead>
+                <tr>
+                    <th rowspan="2">الصف</th>
+                    <th rowspan="2">المادة</th>
+                    <th colspan="2">أعداد طلبة الدور الثاني</th>
+                    <th class="no-print" rowspan="2">إجراء</th>
+                </tr>
+                <tr><th>الفصل الأول</th><th>الفصل الثاني</th></tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    <button class="submit-btn no-print" onclick="finalSubmit()">إرسال البيانات النهائية وحفظ التقرير (PDF)</button>
+</div>
+
+<script>
+    const schoolsData = {
+        "هيماء": ["مدرسة الوسطى", "مدرسة هيماء", "مدرسة أبو مضابي", "مدرسة المعارف", "مدرسة ريما", "مدرسة الغبرة الجنوبية"],
+        "محوت": ["مدرسة محوت", "مدرسة حج", "مدرسة النور", "مدرسة قلعة العلم", "مدرسة وادي السيل", "مدرسة مديرة", "مدرسة الجوبة", "مدرسة خلوف"],
+        "الدقم": ["مدرسة بحر العرب", "مدرسة الدقم", "مدرسة مسيرة الخير", "مدرسة ظهر", "مدرسة صراب", "مدرسة رأس مدركة"],
+        "الجازر": ["مدرسة الكحل", "مدرسة هيتام", "مدرسة الخضراء", "مدرسة اللكبي", "مدرسة صوقرة", "مدرسة الشموخ"]
+    };
+
+    function updateSubjects() {
+        const grade = parseInt(document.getElementById('grade').value);
+        const subjectSelect = document.getElementById('subject');
+        
+        let subjects = ["التربية الإسلامية", "اللغة العربية", "اللغة الإنجليزية", "الدراسات الاجتماعية"];
+
+        // 1. منطق الرياضيات
+        if (grade === 11) {
+            subjects.push("الرياضيات المتقدمة", "الرياضيات الأساسية");
+        } else {
+            subjects.push("الرياضيات");
+        }
+
+        // 2. منطق العلوم والفيزياء والكيمياء والأحياء
+        if (grade >= 5 && grade <= 8) {
+            subjects.push("العلوم");
+        } else if (grade >= 9 && grade <= 10) {
+            subjects.push("الأحياء", "الكيمياء", "الفيزياء");
+        } else if (grade === 11) {
+            subjects.push("الأحياء", "الكيمياء", "الفيزياء", "العلوم البيئية", "هذا وطني", "التاريخ والحضارات الإسلامية");
+        }
+
+        subjectSelect.innerHTML = "";
+        subjects.forEach(s => subjectSelect.innerHTML += `<option>${s}</option>`);
+    }
+
+    updateSubjects(); // استدعاء أولي
+
+    let allEntries = [];
+
+    function updateSchools() {
+        const region = document.getElementById('region').value;
+        const schoolSelect = document.getElementById('school_name');
+        schoolSelect.innerHTML = '';
+        if(schoolsData[region]) {
+            schoolsData[region].forEach(s => schoolSelect.innerHTML += `<option>${s}</option>`);
+        }
+    }
+
+    function addRow() {
+        const grade = document.getElementById('grade').value;
+        const subject = document.getElementById('subject').value;
+        const c1 = document.getElementById('count1').value || 0;
+        const c2 = document.getElementById('count2').value || 0;
+        allEntries.push({ grade, subject, c1, c2 });
+        renderTable();
+    }
+
+    function renderTable() {
+        const tbody = document.querySelector("#resultTable tbody");
+        tbody.innerHTML = "";
+        allEntries.forEach((item, index) => {
+            tbody.innerHTML += `<tr><td>${item.grade}</td><td>${item.subject}</td><td>${item.c1}</td><td>${item.c2}</td><td class="no-print"><button class="delete-btn" onclick="allEntries.splice(${index},1);renderTable()">حذف</button></td></tr>`;
+        });
+    }
+
+    const firebaseConfig = { apiKey: "AIzaSy...", projectId: "second-round-system" }; 
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    async function finalSubmit() {
+        const region = document.getElementById('region').value;
+        const school = document.getElementById('school_name').value;
+        if(!region || allEntries.length === 0) return alert("يرجى اختيار الولاية وإضافة بيانات!");
+        const timestamp = new Date().toLocaleString('ar-OM');
+        document.getElementById('infoDisplay').innerHTML = `الولاية: ${region} | المدرسة: ${school} | تاريخ الإرسال: ${timestamp}`;
+        try {
+            await db.collection("ComprehensiveReports").add({ region, school, timestamp, data: allEntries });
+            alert("تم الإرسال بنجاح.");
+            window.print();
+        } catch (e) { alert("خطأ: " + e.message); }
+    }
+</script>
+</body>
+</html>
